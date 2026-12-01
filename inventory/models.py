@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
@@ -531,6 +532,67 @@ class SupplyStatus(models.Model):
 
     def __str__(self):
         return f"{self.item} – {self.store or self.franchise}: {self.get_level_display()}"
+
+
+MAX_DAY_MINUTES = 24 * 60
+
+
+class Employee(models.Model):
+    """Un dipendente di un centro, per segnare le ore lavorate: solo il nome, nessun accesso all'app.
+
+    Chi non lavora più si archivia (non si cancella): sparisce dall'inserimento delle ore ma le sue ore
+    restano nei riepiloghi. Il nome è unico nel centro, archiviati compresi (chi torna si riattiva).
+    """
+
+    name = models.CharField("Nome e cognome", max_length=80)
+    store = models.ForeignKey(Store, verbose_name="Centro", on_delete=models.PROTECT, related_name="employees")
+    active = models.BooleanField("In servizio", default=True)
+    created_at = models.DateTimeField("Aggiunto il", auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "dipendente"
+        verbose_name_plural = "dipendenti"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "store", name="one_employee_name_per_store"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.store})"
+
+
+class WorkEntry(models.Model):
+    """Le ore lavorate da un dipendente in un giorno, in minuti, nel centro dove le ha fatte.
+
+    Il centro si copia dal dipendente quando si salvano: se poi il dipendente passa a un altro centro,
+    le ore già fatte restano al centro di prima. Si ricorda il primo valore inserito: se le ore
+    cambiano dopo, la riga resta segnalata come corretta (`changed`), con il valore di prima.
+    """
+
+    employee = models.ForeignKey(Employee, verbose_name="Dipendente", on_delete=models.PROTECT, related_name="entries")
+    store = models.ForeignKey(Store, verbose_name="Centro", on_delete=models.PROTECT, related_name="work_entries")
+    date = models.DateField("Giorno")
+    minutes = models.PositiveIntegerField("Minuti lavorati", validators=[MaxValueValidator(MAX_DAY_MINUTES)])
+    first_minutes = models.PositiveIntegerField("Minuti inseriti la prima volta", validators=[MaxValueValidator(MAX_DAY_MINUTES)])
+    changed = models.BooleanField("Corretta dopo l'inserimento", default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField("Inserita il", auto_now_add=True)
+    updated_at = models.DateTimeField("Aggiornata il", auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "employee__name"]
+        verbose_name = "ore lavorate"
+        verbose_name_plural = "ore lavorate"
+        constraints = [
+            models.UniqueConstraint(fields=["employee", "date"], name="one_work_entry_per_employee_and_day"),
+            models.CheckConstraint(condition=Q(minutes__lte=MAX_DAY_MINUTES), name="work_entry_at_most_24_hours"),
+            models.CheckConstraint(condition=Q(first_minutes__lte=MAX_DAY_MINUTES), name="work_entry_first_at_most_24_hours"),
+        ]
+        indexes = [models.Index(fields=["store", "date"])]
+
+    def __str__(self):
+        return f"{self.employee.name} – {self.date}: {self.minutes // 60}:{self.minutes % 60:02d}"
 
 
 @receiver(post_delete, sender=Package)

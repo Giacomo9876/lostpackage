@@ -1,6 +1,6 @@
-{# Una chiusura nell'elenco della pagina Scontrini. Serve: close (con edit_url) e label (il giorno o il centro). #}
+{# Una chiusura in un elenco. Serve: close (con edit_url), label (il giorno o il centro) e, se serve, place (il centro). #}
   <li class="day">
-    <span class="day-date">{{ label }}</span>
+    <span class="day-date">{{ label }}{% if place %} · {{ place }}{% endif %}</span>
     <span class="day-money">{{ close.day_total|floatformat:"2g" }} €</span>
     <span class="day-meta">
       {% if close.yakuza_cash %}scontrini {{ close.receipts_total|floatformat:"2g" }} € + Yakuza {{ close.yakuza_cash|floatformat:"2g" }} €{% else %}scontrini{% endif %}

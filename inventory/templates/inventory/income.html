@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Incassi{% endblock %}
+
+{% block content %}
+<h1>Incassi</h1>
+<p class="sub">
+  <strong>Tutti i centri</strong> · <a href="{% url 'inventory:receipts' %}">Scontrini e medie</a>
+</p>
+
+<nav class="month-nav" aria-label="Mese">
+  <a class="btn btn-secondary btn-small" href="?mese={{ previous|date:'Y-m' }}" aria-label="Mese prima: {{ previous|date:'F'|lower }}">‹ {{ previous|date:"b" }}</a>
+  <strong class="month-name">{{ first|date:"F Y"|capfirst }}</strong>
+  {% if following %}
+    <a class="btn btn-secondary btn-small" href="?mese={{ following|date:'Y-m' }}" aria-label="Mese dopo: {{ following|date:'F'|lower }}">{{ following|date:"b" }} ›</a>
+  {% else %}
+    <span class="btn btn-small month-nav-off" aria-hidden="true"></span>
+  {% endif %}
+</nav>
+
+<section class="stats" aria-label="Totale del mese">
+  <div class="stat stat-dark">
+    <span class="stat-label">Totale {% if is_current %}del mese finora{% else %}del mese{% endif %}</span>
+    <span class="stat-value">{{ month.total|floatformat:"2g" }} €</span>
+    <span class="stat-sub">scontrini {{ month.receipts|floatformat:"2g" }} € + Yakuza {{ month.yakuza|floatformat:"2g" }} €</span>
+    <span class="stat-sub">{{ month.days }} giorn{{ month.days|pluralize:"o,i" }} con almeno una chiusura</span>
+  </div>
+</section>
+
+<h2>Per centro</h2>
+<ul class="days">
+  {% for store, total in by_store %}
+    <li class="day">
+      <span class="day-date">{{ store.name }}</span>
+      <span class="day-money">{{ total.total|floatformat:"2g" }} €</span>
+      <span class="day-meta">
+        {% if total.yakuza %}scontrini {{ total.receipts|floatformat:"2g" }} € + Yakuza {{ total.yakuza|floatformat:"2g" }} €{% else %}scontrini{% endif %}
+        · <span class="nowrap">{{ total.days }} giornat{{ total.days|pluralize:"a,e" }} chius{{ total.days|pluralize:"a,e" }}</span>
+      </span>
+    </li>
+  {% endfor %}
+</ul>
+
+<h2>Giorno per giorno {% if day_groups %}<span class="count-pill">{{ day_groups|length }}</span>{% endif %}</h2>
+{% if day_groups %}
+  {% include "inventory/_day_groups.html" %}
+  <p class="fine-print">Il totale di ogni giorno è la somma delle chiusure dei centri (scontrini più Yakuza). I punti in franchising sono a parte.</p>
+{% else %}
+  <p class="hint">Nessuna giornata chiusa in questo mese.</p>
+{% endif %}
+
+<h2>Ultimi {{ months|length }} mesi</h2>
+<ul class="days months">
+  {% for start, total in months %}
+    <li>
+      <a class="day month-row" href="?mese={{ start|date:'Y-m' }}"{% if start == first %} aria-current="true"{% endif %}>
+        <span class="day-date">{{ start|date:"F Y"|capfirst }}</span>
+        <span class="day-money">{% if total.days %}{{ total.total|floatformat:"2g" }} €{% else %}—{% endif %}</span>
+        {% if total.days %}<span class="day-meta">{{ total.days }} chiusur{{ total.days|pluralize:"a,e" }} dei centri</span>{% endif %}
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

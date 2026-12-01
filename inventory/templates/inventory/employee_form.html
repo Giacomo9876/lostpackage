@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ employee.name }}{% endblock %}
+
+{% block content %}
+<a class="back" href="{% url 'inventory:employees' %}{% if scope.is_owner %}?centro={{ employee.store_id }}{% endif %}">Dipendenti</a>
+<h1>{{ employee.name }}</h1>
+<form method="post" class="card" novalidate>
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+  <div class="field{% if form.name.errors %} has-error{% endif %}">
+    <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+    {{ form.name }}
+    {% for error in form.name.errors %}<p class="error">{{ error }}</p>{% endfor %}
+  </div>
+  {% if form.store %}
+    <div class="field{% if form.store.errors %} has-error{% endif %}">
+      <label for="{{ form.store.id_for_label }}">{{ form.store.label }}</label>
+      {{ form.store }}
+      {% for error in form.store.errors %}<p class="error">{{ error }}</p>{% endfor %}
+      <p class="hint">Spostandolo, le ore già fatte restano al centro dove le ha fatte.</p>
+    </div>
+  {% endif %}
+  <div class="actions">
+    <button class="btn btn-primary" type="submit">Salva</button>
+  </div>
+</form>
+{% endblock %}

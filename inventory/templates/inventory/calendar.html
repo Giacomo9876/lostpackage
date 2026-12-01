@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load hours %}
+{% block title %}Calendario{% endblock %}
+
+{% block content %}
+<h1>Calendario</h1>
+<p class="sub">
+  <strong>{% if store %}{{ store.name }}{% else %}Tutti i centri{% endif %}</strong> · ore lavorate dai dipendenti
+</p>
+
+{% if scope.is_owner and stores|length > 1 %}
+  <nav class="chips" aria-label="Centro">
+    <a class="chip" href="{% querystring centro=None %}"{% if not store %} aria-current="true"{% endif %}>Tutti i centri</a>
+    {% for item in stores %}
+      <a class="chip" href="{% querystring centro=item.pk %}"{% if store.pk == item.pk %} aria-current="true"{% endif %}>{{ item.name }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+<div class="actions calendar-actions">
+  {% if today_url %}<a class="btn btn-primary" href="{{ today_url }}">Inserisci le ore di oggi</a>{% endif %}
+  <a class="btn btn-secondary" href="{{ employees_url }}">Dipendenti</a>
+</div>
+{% if not store %}<p class="hint">Per inserire le ore scegli un centro, oppure tocca un giorno.</p>{% endif %}
+
+<nav class="month-nav" aria-label="Mese">
+  <a class="btn btn-secondary btn-small" href="{% querystring mese=previous|date:'Y-m' %}" aria-label="Mese prima: {{ previous|date:'F'|lower }}">‹ {{ previous|date:"b" }}</a>
+  <strong class="month-name">{{ first|date:"F Y"|capfirst }}</strong>
+  {% if following %}
+    <a class="btn btn-secondary btn-small" href="{% querystring mese=following|date:'Y-m' %}" aria-label="Mese dopo: {{ following|date:'F'|lower }}">{{ following|date:"b" }} ›</a>
+  {% else %}
+    <span class="btn btn-small month-nav-off" aria-hidden="true"></span>
+  {% endif %}
+</nav>
+
+<table class="cal">
+  <caption class="visually-hidden">Ore lavorate in ogni giorno di {{ first|date:"F Y" }}</caption>
+  <thead><tr>{% for name in weekdays %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for week in weeks %}
+      <tr>
+        {% for cell in week %}
+          <td class="{% if not cell.in_month %}cal-out{% endif %}{% if cell.today %} cal-today{% endif %}{% if cell.minutes %} cal-has{% endif %}">
+            {% if cell.url %}<a href="{{ cell.url }}" aria-label="{{ cell.day|date:'l j F'|lower }}: {{ cell.minutes|hm }} ore{% if cell.changed %}, con correzioni{% endif %}">{% endif %}
+              <span class="cal-num">{{ cell.day.day }}</span>
+              {% if cell.minutes %}<span class="cal-hours">{{ cell.minutes|hm }}</span>{% endif %}
+              {% if cell.changed %}<span class="cal-flag" aria-hidden="true"></span>{% endif %}
+            {% if cell.url %}</a>{% endif %}
+          </td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="fine-print">Ogni giorno mostra le ore lavorate in tutto{% if not store %} nei centri{% endif %}; il pallino rosso vuol dire che delle ore sono state corrette dopo l'inserimento. Tocca un giorno per vederlo{% if can_edit_month %} o inserire le ore{% endif %}.</p>
+
+<h2>Riepilogo di {{ first|date:"F Y" }}</h2>
+{% if sections|length > 1 %}
+  <section class="stats" aria-label="Totale ore del mese">
+    <div class="stat stat-dark">
+      <span class="stat-label">Ore di tutti i centri</span>
+      <span class="stat-value">{{ total_minutes|hm }} ore</span>
+      {% if total_changed %}<span class="stat-sub">{{ total_changed }} correzion{{ total_changed|pluralize:"e,i" }} nel mese</span>{% endif %}
+    </div>
+  </section>
+{% endif %}
+{% for section in sections %}
+  <section class="card hours-summary">
+    <div class="hours-head">
+      <h3>{{ section.store.name }}</h3>
+      <strong class="hours-total">{{ section.minutes|hm }} ore</strong>
+    </div>
+    {% if section.rows %}
+      <table class="hours-table">
+        <thead><tr><th scope="col">Dipendente</th><th scope="col">Giorni</th><th scope="col">Ore</th></tr></thead>
+        <tbody>
+          {% for row in section.rows %}
+            <tr>
+              <th scope="row">
+                {{ row.employee.name }}
+                {% if not row.employee.active %}<span class="tag">archiviato</span>{% elif row.employee.store_id != section.store.pk %}<span class="tag">ora in un altro centro</span>{% endif %}
+                {% if row.changed %}<span class="tag tag-warn">{{ row.changed }} correzion{{ row.changed|pluralize:"e,i" }}</span>{% endif %}
+              </th>
+              <td>{{ row.days }}</td>
+              <td>{{ row.minutes|hm }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="hint">Nessun dipendente in questo centro: aggiungili da <a href="{{ employees_url }}">Dipendenti</a>.</p>
+    {% endif %}
+  </section>
+{% endfor %}
+<p class="fine-print">Totali dal primo all'ultimo giorno del mese, calcolati dalle ore inserite giorno per giorno. «Giorni» sono i giorni con almeno un minuto lavorato.</p>
+{% endblock %}

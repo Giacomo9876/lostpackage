@@ -60,6 +60,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3ZM9 8h6M9 12h6"/></svg>
         Scontrini
       </a>
+      <a class="dock-link" href="{% url 'inventory:calendar' %}"{% if page == 'calendar' or page == 'calendar_day' or page|slice:":8" == 'employee' %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>
+        Calendario
+      </a>
       {% if scope.is_owner %}
       <a class="dock-link" href="{% url 'inventory:price' %}"{% if page == 'price' %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7.5A7 7 0 1 0 19 16.5M5 10.5h9M5 13.5h9"/></svg>

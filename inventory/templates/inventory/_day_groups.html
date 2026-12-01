@@ -1,0 +1,23 @@
+{# L'incasso di ogni giorno di tutti i centri: il totale del giorno e, sotto, le chiusure dei centri. Serve: day_groups. #}
+<ul class="day-groups">
+  {% for group in day_groups %}
+    <li class="day-group">
+      <div class="day day-sum">
+        <span class="day-date">{{ group.date|date:"D j F"|lower }}</span>
+        <span class="day-money">{{ group.total|floatformat:"2g" }} €</span>
+        <span class="day-meta">
+          {% if group.yakuza %}scontrini {{ group.receipts|floatformat:"2g" }} € + Yakuza {{ group.yakuza|floatformat:"2g" }} €{% else %}scontrini{% endif %}
+          · <span class="nowrap">{{ group.closes|length }} centr{{ group.closes|length|pluralize:"o,i" }} su {{ group.stores_count }}</span>
+        </span>
+        {% if group.missing %}
+          <span class="day-tags"><span class="tag tag-warn">Manca{{ group.missing|length|pluralize:",no" }}: {% for item in group.missing %}{{ item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>
+        {% endif %}
+      </div>
+      <ul class="days day-stores">
+        {% for close in group.closes %}
+          {% include "inventory/_close_row.html" with label=close.store.name %}
+        {% endfor %}
+      </ul>
+    </li>
+  {% endfor %}
+</ul>

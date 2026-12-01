@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load hours %}
+{% block title %}Ore del {{ day|date:"j F" }}{% endblock %}
+
+{% block content %}
+<a class="back" href="{{ month_url }}">Calendario</a>
+<h1>{{ day|date:"l j F"|capfirst }}</h1>
+<p class="sub"><strong>{{ store.name }}</strong> · <a href="{{ employees_url }}">Dipendenti</a></p>
+
+<nav class="month-nav" aria-label="Giorno">
+  <a class="btn btn-secondary btn-small" href="{{ previous_url }}">‹ giorno prima</a>
+  <span></span>
+  {% if following_url %}<a class="btn btn-secondary btn-small" href="{{ following_url }}">giorno dopo ›</a>{% else %}<span class="btn btn-small month-nav-off" aria-hidden="true"></span>{% endif %}
+</nav>
+
+{% if not editable %}
+  <div class="notice notice-warn">Questo giorno non si può più modificare{% if not scope.is_owner %}: le ore dei mesi passati le correggono i titolari{% endif %}.</div>
+{% endif %}
+
+<form method="post" class="card hours-form" novalidate>
+  {% csrf_token %}
+  {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+  {% if form.employees %}
+    <ul class="hours-rows">
+      {% for employee, hours, minutes, entry in form.rows %}
+        <li class="hours-row{% if hours.errors or minutes.errors %} has-error{% endif %}">
+          <span class="hours-name">{{ employee.name }}</span>
+          {% if editable %}
+            <span class="hours-inputs">
+              <label class="visually-hidden" for="{{ hours.id_for_label }}">{{ hours.label }}</label>{{ hours }}<span aria-hidden="true">h</span>
+              <label class="visually-hidden" for="{{ minutes.id_for_label }}">{{ minutes.label }}</label>{{ minutes }}<span aria-hidden="true">min</span>
+            </span>
+          {% else %}
+            <strong class="hours-value">{% if entry %}{{ entry.minutes|hm }}{% else %}—{% endif %}</strong>
+          {% endif %}
+          {% if entry.changed %}
+            <span class="tag tag-warn hours-flag">Corretta: prima {{ entry.first_minutes|hm }}{% if entry.updated_by %} · {{ entry.updated_by.get_full_name|default:entry.updated_by.username }}{% endif %} il {{ entry.updated_at|date:"j/n" }}</span>
+          {% endif %}
+          {% for error in hours.errors %}<p class="error">{{ error }}</p>{% endfor %}
+          {% for error in minutes.errors %}<p class="error">{{ error }}</p>{% endfor %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if editable %}
+      <p class="hint">Scrivi ore e minuti lavorati (es. 7 h 30 min). Lascia vuoto chi non ha lavorato.</p>
+      <button class="btn btn-primary hours-save" type="submit">Salva le ore</button>
+    {% endif %}
+  {% else %}
+    <p class="hint">Nessun dipendente in servizio in {{ store.name }}: aggiungili da <a href="{{ employees_url }}">Dipendenti</a>.</p>
+  {% endif %}
+</form>
+{% endblock %}

@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import Count, Q
 
-from .models import Batch, DayClose, Franchise, FranchiseDay, Profile, Store, SupplyItem, SupplyStatus
+from .models import Batch, DayClose, Employee, Franchise, FranchiseDay, Profile, Store, SupplyItem, SupplyStatus, WorkEntry
 
 User = get_user_model()
 
@@ -120,3 +120,31 @@ class SupplyStatusAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Employee)
+class EmployeeAdmin(admin.ModelAdmin):
+    list_display = ("name", "store", "active", "created_at")
+    list_filter = ("store", "active")
+    search_fields = ("name",)
+
+
+@admin.register(WorkEntry)
+class WorkEntryAdmin(admin.ModelAdmin):
+    """Le ore si inseriscono dal Calendario; qui si consultano. La correzione resta segnalata dal Calendario."""
+
+    list_display = ("date", "employee", "store", "minutes", "first_minutes", "changed", "updated_by", "updated_at")
+    list_filter = ("store", "changed")
+    date_hierarchy = "date"
+    search_fields = ("employee__name",)
+    readonly_fields = ("first_minutes", "changed", "created_by", "updated_by", "created_at", "updated_at")
+
+    def save_model(self, request, obj, form, change):
+        # Anche dall'admin una modifica delle ore resta segnalata, come dal Calendario.
+        if change and "minutes" in form.changed_data:
+            obj.changed = True
+        if not change:
+            obj.first_minutes = obj.minutes
+            obj.created_by = request.user
+        obj.updated_by = request.user
+        super().save_model(request, obj, form, change)

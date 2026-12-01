@@ -33,7 +33,6 @@ PERIODS = [
 ]
 DEFAULT_PERIOD = "90g"
 LIST_LIMIT = 60  # giornate mostrate nell'elenco
-DAY_LIMIT = 31  # giorni mostrati nell'incasso giornaliero di tutti i centri
 
 
 def get_period(key, today=None):
@@ -190,25 +189,18 @@ class DayGroup:
         return self.receipts + self.yakuza
 
 
-def day_groups(closes, stores, period, limit=DAY_LIMIT):
-    """L'incasso di ogni giorno di tutti i centri insieme, dal più recente: al massimo `limit` giorni con
-    almeno una chiusura. Restituisce (giorni, altri) dove `altri` dice se ce ne sono di più vecchi.
+def day_groups(closes, stores):
+    """L'incasso di ogni giorno di tutti i centri insieme, dal più recente (solo i giorni con almeno una chiusura).
 
-    `closes` è già limitato dal perimetro (lo usa solo il titolare). Si leggono le chiusure di quei giorni,
-    tutte: un giorno non resta mai a metà come succederebbe tagliando l'elenco per numero di chiusure.
+    `closes` è già limitato dal perimetro e alle date da mostrare (un mese: al massimo 31 giorni).
     """
-    in_period = stats.closes_in(closes, period)
-    dates = list(in_period.order_by("-date").values_list("date", flat=True).distinct()[: limit + 1])
-    more = len(dates) > limit
-    dates = dates[:limit]
     by_date = defaultdict(list)
-    for close in in_period.filter(date__in=dates).select_related("store").order_by("-date", "store__name"):
+    for close in closes.select_related("store").order_by("-date", "store__name"):
         by_date[close.date].append(close)
     stores = list(stores)
     groups = []
-    for day in dates:
-        day_closes = by_date[day]
+    for day, day_closes in by_date.items():
         closed = {close.store_id for close in day_closes}
         missing = [store for store in stores if store.pk not in closed]
         groups.append(DayGroup(date=day, closes=day_closes, missing=missing, stores_count=len(stores)))
-    return groups, more
+    return groups

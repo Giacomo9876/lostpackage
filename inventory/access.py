@@ -4,7 +4,7 @@ Ogni richiesta di un utente autenticato ha un `Scope`:
 - i titolari (e i superuser) vedono tutti i centri e tutti i punti in franchising;
 - gli store manager vedono e toccano solo il proprio centro (e niente del franchising);
 - chi è in franchising vede solo il proprio punto: il middleware lo lascia entrare solo nella
-  sezione Franchising, e per lui tutti gli insiemi dei centri sono vuoti;
+  sezione Franchising, e per lui tutti gli insiemi dei centri (anche dipendenti e ore) sono vuoti;
 - chi non ha un profilo non entra: nessun accesso «per dimenticanza».
 
 Le viste non filtrano mai da sole per centro o punto: partono sempre da `scope.packages()`,
@@ -16,7 +16,7 @@ from datetime import timedelta
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from .models import Batch, DayClose, Franchise, FranchiseDay, Package, Profile, Store, SupplyStatus
+from .models import Batch, DayClose, Employee, Franchise, FranchiseDay, Package, Profile, Store, SupplyStatus, WorkEntry
 
 # Quanti giorni indietro (oltre a oggi) uno store manager può inserire o correggere una vendita.
 MANAGER_EDIT_DAYS = 1
@@ -86,6 +86,29 @@ class Scope:
         if self.franchise is None:
             return FranchiseDay.objects.none()
         return FranchiseDay.objects.filter(franchise=self.franchise)
+
+    def employees(self):
+        """I dipendenti: il titolare li vede tutti, lo store manager solo quelli del suo centro."""
+        return self._by_store(Employee)
+
+    def work_entries(self):
+        """Le ore lavorate: il titolare tutte, lo store manager solo quelle fatte nel suo centro."""
+        return self._by_store(WorkEntry)
+
+    def can_edit_hours(self, day):
+        """Le ore si inseriscono o correggono fino a oggi (mai nei giorni futuri).
+
+        Il titolare può su qualunque giorno passato; lo store manager solo nel mese in corso (dal primo
+        del mese a oggi): il mese chiuso lo correggono i titolari. Chi è in franchising non ha ore.
+        """
+        today = timezone.localdate()
+        if day > today:
+            return False
+        if self.is_owner:
+            return True
+        if self.store is None:
+            return False
+        return (day.year, day.month) == (today.year, today.month)
 
     def supplies(self):
         """Lo stato delle risorse: il titolare vede tutti, gli altri solo il proprio centro o punto."""

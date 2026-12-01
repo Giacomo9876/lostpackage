@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load hours %}
+{% block title %}Ore del {{ day|date:"j F" }}{% endblock %}
+
+{% block content %}
+<a class="back" href="{% url 'inventory:calendar' %}?mese={{ day|date:'Y-m' }}">Calendario</a>
+<h1>{{ day|date:"l j F"|capfirst }}</h1>
+<p class="sub">Scegli il centro per vedere o inserire le ore.</p>
+<ul class="days">
+  {% for store, minutes, url in choices %}
+    <li>
+      <a class="day month-row" href="{{ url }}">
+        <span class="day-date">{{ store.name }}</span>
+        <span class="day-money">{{ minutes|hm }} ore</span>
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

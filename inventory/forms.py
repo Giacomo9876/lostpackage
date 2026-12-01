@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from . import ocr
 from .images import process_receipt, process_upload
-from .models import Batch, DayClose, FranchiseDay, Package, ShopSettings, Store, SupplyStatus
+from .models import MAX_DAY_MINUTES, Batch, DayClose, Employee, FranchiseDay, Package, ShopSettings, Store, SupplyStatus, WorkEntry
 
 TOLERANCE_CHOICES = [
     (0, "Peso esatto"),
@@ -561,3 +561,121 @@ class SearchForm(forms.Form):
                 label="Centro", required=False, queryset=scope.stores(), empty_label="Tutti i centri"
             )
             self.order_fields(["peso", "tolleranza", "centro", "batch"])
+
+
+HOUR_INPUT_ATTRS = {"inputmode": "numeric", "pattern": "[0-9]*", "class": "hours-input"}
+
+
+class HoursForm(forms.Form):
+    """Le ore di un giorno in un centro: per ogni dipendente ore e minuti (tutti e due vuoti = non ha lavorato).
+
+    Salva solo i dipendenti passati da chi chiama (quelli del centro visibili all'utente): un numero che
+    arriva per un altro dipendente non ha un campo e viene ignorato. Se le ore di una riga già salvata
+    cambiano, la riga resta segnalata come corretta con il valore inserito la prima volta.
+    """
+
+    def __init__(self, *args, employees, entries, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.employees = list(employees)
+        self.entries = entries  # {id del dipendente: WorkEntry di quel giorno}
+        self.minutes = {}
+        for employee in self.employees:
+            entry = entries.get(employee.pk)
+            hours, minutes = divmod(entry.minutes, 60) if entry else (None, None)
+            self.fields[f"h_{employee.pk}"] = forms.IntegerField(
+                label=f"Ore di {employee.name}", required=False, min_value=0, max_value=24, initial=hours,
+                widget=forms.NumberInput(attrs={**HOUR_INPUT_ATTRS, "min": 0, "max": 24}),
+            )
+            self.fields[f"m_{employee.pk}"] = forms.IntegerField(
+                label=f"Minuti di {employee.name}", required=False, min_value=0, max_value=59, initial=minutes,
+                widget=forms.NumberInput(attrs={**HOUR_INPUT_ATTRS, "min": 0, "max": 59, "step": 5}),
+            )
+
+    def rows(self):
+        for employee in self.employees:
+            yield employee, self[f"h_{employee.pk}"], self[f"m_{employee.pk}"], self.entries.get(employee.pk)
+
+    def clean(self):
+        cleaned = super().clean()
+        for employee in self.employees:
+            hours, minutes = cleaned.get(f"h_{employee.pk}"), cleaned.get(f"m_{employee.pk}")
+            if f"h_{employee.pk}" in self.errors or f"m_{employee.pk}" in self.errors:
+                continue
+            if hours is None and minutes is None:
+                self.minutes[employee.pk] = None
+                continue
+            total = (hours or 0) * 60 + (minutes or 0)
+            if total > MAX_DAY_MINUTES:
+                self.add_error(f"h_{employee.pk}", "Al massimo 24 ore in un giorno.")
+                continue
+            self.minutes[employee.pk] = total
+        return cleaned
+
+    def save(self, store, day, user):
+        """Salva le ore del giorno. Restituisce (dipendenti con ore, correzioni fatte ora, minuti in tutto)."""
+        saved = corrected = total = 0
+        with transaction.atomic():
+            for employee in self.employees:
+                minutes = self.minutes.get(employee.pk)
+                entry = self.entries.get(employee.pk)
+                if entry is None:
+                    if not minutes:
+                        continue  # nessuna ora: non si crea niente
+                    entry = WorkEntry.objects.create(
+                        employee=employee, store=store, date=day, minutes=minutes, first_minutes=minutes,
+                        created_by=user, updated_by=user,
+                    )
+                    self.entries[employee.pk] = entry
+                else:
+                    minutes = minutes or 0  # svuotare una riga già salvata vuol dire 0 ore, e resta segnalato
+                    if minutes != entry.minutes:
+                        entry.minutes = minutes
+                        entry.changed = True
+                        entry.updated_by = user
+                        entry.save(update_fields=["minutes", "changed", "updated_by", "updated_at"])
+                        corrected += 1
+                if entry.minutes:
+                    saved += 1
+                    total += entry.minutes
+        return saved, corrected, total
+
+
+class EmployeeForm(forms.ModelForm):
+    """Aggiunge o rinomina un dipendente. Il centro lo sceglie solo il titolare (anche per spostarlo);
+    per lo store manager è sempre il suo e il campo non c'è."""
+
+    class Meta:
+        model = Employee
+        fields = ["name", "store"]
+        widgets = {"name": forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "words", "maxlength": 80})}
+
+    def __init__(self, *args, stores, fixed_store=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fixed_store = fixed_store
+        if fixed_store is not None:
+            del self.fields["store"]
+        else:
+            self.fields["store"].queryset = stores
+            self.fields["store"].empty_label = "Scegli il centro"
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if not name:
+            raise ValidationError("Scrivi il nome.")
+        return name
+
+    def clean(self):
+        cleaned = super().clean()
+        store = self.fixed_store or cleaned.get("store")
+        name = cleaned.get("name")
+        if store and name:
+            same = Employee.objects.filter(store=store, name__iexact=name).exclude(pk=self.instance.pk).first()
+            if same is not None:
+                where = " tra gli archiviati: riattivalo invece di aggiungerlo di nuovo" if not same.active else ""
+                self.add_error("name", f"C'è già un dipendente con questo nome in {store.name}{where}.")
+        return cleaned
+
+    def save(self, commit=True):
+        if self.fixed_store is not None:
+            self.instance.store = self.fixed_store
+        return super().save(commit=commit)

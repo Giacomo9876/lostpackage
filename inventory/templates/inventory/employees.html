@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Dipendenti{% endblock %}
+
+{% block content %}
+<a class="back" href="{{ calendar_url }}">Calendario</a>
+<h1>Dipendenti</h1>
+<p class="sub"><strong>{% if store %}{{ store.name }}{% else %}Tutti i centri{% endif %}</strong></p>
+
+{% if scope.is_owner and stores|length > 1 %}
+  <nav class="chips" aria-label="Centro">
+    <a class="chip" href="{% querystring centro=None %}"{% if not store %} aria-current="true"{% endif %}>Tutti i centri</a>
+    {% for item in stores %}
+      <a class="chip" href="{% querystring centro=item.pk %}"{% if store.pk == item.pk %} aria-current="true"{% endif %}>{{ item.name }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+<form method="post" class="card employee-add" novalidate>
+  {% csrf_token %}
+  <h2>Aggiungi un dipendente</h2>
+  {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+  <div class="field{% if form.name.errors %} has-error{% endif %}">
+    <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+    {{ form.name }}
+    {% for error in form.name.errors %}<p class="error">{{ error }}</p>{% endfor %}
+  </div>
+  {% if form.store %}
+    <div class="field{% if form.store.errors %} has-error{% endif %}">
+      <label for="{{ form.store.id_for_label }}">{{ form.store.label }}</label>
+      {{ form.store }}
+      {% for error in form.store.errors %}<p class="error">{{ error }}</p>{% endfor %}
+    </div>
+  {% endif %}
+  <button class="btn btn-primary" type="submit">Aggiungi</button>
+</form>
+
+<h2>In servizio {% if active %}<span class="count-pill">{{ active|length }}</span>{% endif %}</h2>
+{% if active %}
+  <ul class="days">
+    {% for employee in active %}
+      <li class="day employee-row">
+        <span class="day-date">{{ employee.name }}</span>
+        <span class="employee-actions">
+          <a class="tag-link" href="{% url 'inventory:employee_edit' employee.pk %}">Modifica</a>
+          <form method="post" action="{% url 'inventory:employee_toggle' employee.pk %}">
+            {% csrf_token %}<button class="tag-link" type="submit">Archivia</button>
+          </form>
+        </span>
+        {% if not store %}<span class="day-meta">{{ employee.store.name }}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="hint">Nessun dipendente in servizio{% if store %} in {{ store.name }}{% endif %}.</p>
+{% endif %}
+
+{% if archived %}
+  <h2>Archiviati <span class="count-pill">{{ archived|length }}</span></h2>
+  <ul class="days">
+    {% for employee in archived %}
+      <li class="day employee-row employee-archived">
+        <span class="day-date">{{ employee.name }}</span>
+        <span class="employee-actions">
+          <form method="post" action="{% url 'inventory:employee_toggle' employee.pk %}">
+            {% csrf_token %}<button class="tag-link" type="submit">Riattiva</button>
+          </form>
+        </span>
+        {% if not store %}<span class="day-meta">{{ employee.store.name }}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="fine-print">Gli archiviati non compaiono più quando si inseriscono le ore; quelle che hanno già fatto restano nei riepiloghi.</p>
+{% endif %}
+{% endblock %}
